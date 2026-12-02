@@ -18,7 +18,7 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.const import CONF_NAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.selector import (
@@ -36,15 +36,18 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
+from .actuator import device_pairs
 from .const import (
     AWAY_SUFFIX,
     CENTRAL_HEATING_SUBENTRY,
     CONF_AREA,
+    CONF_CALIBRATION,
     CONF_CENTRAL_HEATING,
     CONF_CLOSE_DELAY,
     CONF_CLOSING,
     CONF_CYCLE,
     CONF_ENTITY,
+    CONF_EXTERNAL_INPUT,
     CONF_FALLBACK_OUTPUT,
     CONF_HEATERS,
     CONF_INTERVAL,
@@ -93,6 +96,7 @@ SENSOR_SELECTOR = EntitySelector(
 )
 HEATERS_SELECTOR = EntitySelector(EntitySelectorConfig(domain=["switch", "climate"], multiple=True))
 NUMBER_SELECTOR = EntitySelector(EntitySelectorConfig(domain="number"))
+NUMBERS_SELECTOR = EntitySelector(EntitySelectorConfig(domain="number", multiple=True))
 WINDOW_SELECTOR = EntitySelector(
     EntitySelectorConfig(
         domain="binary_sensor", device_class=["window", "door", "opening"]
@@ -237,6 +241,8 @@ def _thermostat_schema(values: dict[str, Any]) -> probatio.Schema:
             ): HEATERS_SELECTOR,
             _optional_entity(CONF_OPENING, values): NUMBER_SELECTOR,
             _optional_entity(CONF_CLOSING, values): NUMBER_SELECTOR,
+            _optional_entity(CONF_CALIBRATION, values): NUMBERS_SELECTOR,
+            _optional_entity(CONF_EXTERNAL_INPUT, values): NUMBERS_SELECTOR,
             _optional_entity(CONF_WINDOW, values): WINDOW_SELECTOR,
         }
     )
@@ -262,6 +268,21 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
         return {"base": "valve_pair"}
     if data.get(CONF_OPENING) and (domains != {"climate"} or len(heaters) != 1):
         return {"base": "valve_needs_climate"}
+    return {}
+
+
+def _validate_room_entities(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, str]:
+    numbers = [*(data.get(CONF_CALIBRATION) or []), *(data.get(CONF_EXTERNAL_INPUT) or [])]
+    if not numbers:
+        return {}
+    heaters: list[str] = data[CONF_HEATERS]
+    if data.get(CONF_OPENING) or not heaters[0].startswith("climate."):
+        return {"base": "room_temperature_needs_pass_through"}
+    pairs = device_pairs(hass, heaters, numbers)
+    if len(pairs) < len(set(numbers)):
+        return {"base": "room_temperature_not_on_heater"}
+    if len(set(pairs.values())) < len(numbers):
+        return {"base": "room_temperature_one_per_heater"}
     return {}
 
 
@@ -470,7 +491,7 @@ class ThermostatSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             data = dict(user_input)
-            if not (errors := _validate(data)):
+            if not (errors := _validate(data) or _validate_room_entities(self.hass, data)):
                 self._title = data[CONF_NAME]
                 if (area_id := data.get(CONF_AREA)) and (
                     area := ar.async_get(self.hass).async_get_area(area_id)
@@ -478,7 +499,14 @@ class ThermostatSubentryFlow(ConfigSubentryFlow):
                     self._title = f"{area.name} {data[CONF_NAME]}"
                 # Keep the rest of an existing thermostat's settings as the starting point.
                 self._data = {**values, **data}
-                for key in (CONF_AREA, CONF_OPENING, CONF_CLOSING, CONF_WINDOW):
+                for key in (
+                    CONF_AREA,
+                    CONF_OPENING,
+                    CONF_CLOSING,
+                    CONF_CALIBRATION,
+                    CONF_EXTERNAL_INPUT,
+                    CONF_WINDOW,
+                ):
                     if key not in data:
                         self._data.pop(key, None)
                 return await self.async_step_settings()

@@ -38,15 +38,23 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .actuator import Actuator, PassThroughActuator, SwitchActuator, ValveActuator
+from .actuator import (
+    Actuator,
+    PassThroughActuator,
+    SwitchActuator,
+    ValveActuator,
+    device_pairs,
+)
 from .const import (
     AWAY_SUFFIX,
     CONF_AREA,
+    CONF_CALIBRATION,
     CONF_CENTRAL_HEATING,
     CONF_CLOSE_DELAY,
     CONF_CLOSING,
     CONF_CYCLE,
     CONF_ENTITY,
+    CONF_EXTERNAL_INPUT,
     CONF_FALLBACK_OUTPUT,
     CONF_HEATERS,
     CONF_INTERVAL,
@@ -125,7 +133,17 @@ class Thermostat:
             self.actuator = ValveActuator(hass, heaters[0], data[CONF_OPENING], data[CONF_CLOSING])
         elif heaters[0].startswith("climate."):
             self.kind = TYPE_PASS_THROUGH
-            self.actuator = PassThroughActuator(hass, heaters)
+            calibrations: list[str] = data.get(CONF_CALIBRATION, [])
+            paired = device_pairs(hass, heaters, calibrations)
+            if unpaired := set(calibrations) - set(paired):
+                _LOGGER.warning(
+                    "%s: %s no longer share a device with a heater; not calibrating them",
+                    subentry.title,
+                    ", ".join(sorted(unpaired)),
+                )
+            self.actuator = PassThroughActuator(
+                hass, heaters, paired, data.get(CONF_EXTERNAL_INPUT, [])
+            )
         else:
             self.kind = TYPE_SWITCH
             self.actuator = SwitchActuator(
@@ -386,6 +404,13 @@ class Thermostat:
         async with self._lock:
             if self._stopped:
                 return
+            if self.kind == TYPE_PASS_THROUGH:
+                assert isinstance(self.actuator, PassThroughActuator)
+                # Also under manual control: this is what the devices measure, not
+                # what they aim for, so a target set on the device still works out.
+                await self.actuator.async_update_room(
+                    None if self._sensor_stale() else self.current_temperature
+                )
             if self.manual:
                 self._notify()
                 return

@@ -60,6 +60,8 @@ CONF_HEATERS: Final = "heaters"
 CONF_OPENING: Final = "opening_degree"
 CONF_CLOSING: Final = "closing_degree"
 CONF_WINDOW: Final = "window_sensor"
+CONF_CALIBRATION: Final = "temperature_calibration"
+CONF_EXTERNAL_INPUT: Final = "external_temperature_input"
 CONF_CENTRAL_HEATING: Final = "central_heating"
 CONF_USE_CENTRAL_PRESETS: Final = "use_central_presets"
 CONF_USE_CENTRAL_CONTROL: Final = "use_central_control"
@@ -135,5 +137,18 @@ SUPPLY_MIN_DELTA: Final = 5
 # next one. When the fire is stoked, a wide-open valve can lift the room within
 # ten minutes; smaller wobbles while it burns wait for the regular interval.
 SUPPLY_JUMP: Final = 5
+# Smallest change, in kelvin, worth writing to a device's calibration or external
+# temperature input. Battery TRVs pay for every write, and devices regulate to
+# about half a degree anyway.
+ROOM_TEMPERATURE_DEADBAND: Final = 0.3
+# Seconds to wait for a device to report its temperature after its calibration
+# was written. Until it does, its reading still has the old offset, and
+# correcting again would count the same difference twice. Some devices only
+# report on change, so the wait has a limit.
+CALIBRATION_SETTLE: Final = 30 * 60
+# Seconds after which the room temperature is written to an external input
+# again even if unchanged. Some devices drop an external reading that isn't
+# refreshed and go back to their own sensor.
+EXTERNAL_INPUT_REFRESH: Final = 30 * 60
 # Longest HA shutdown waits for the hand-back writes to go out.
 HAND_BACK_TIMEOUT: Final = 10
