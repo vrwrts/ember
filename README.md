@@ -43,7 +43,16 @@ For a TRV with valve opening degree and closing degree entities, such as the Son
 
 ### Pass-through
 
-Each device regulates on its own sensor, so Ember's room sensor is only shown as the current temperature. Safety mode and the PID controller don't apply.
+Each device regulates on its own sensor. Safety mode and the PID controller don't apply.
+
+A device's own sensor often reads differently from the room, for example a TRV right next to its radiator. If the device has an entity for it, Ember tells the device the room temperature, so it regulates on that instead. Choose one of these per device in the thermostat settings:
+
+- **Heater temperature calibration**: an offset the device adds to its own reading, often called Local temperature calibration. Ember sets it so the device's reading matches the room sensor. After each change it waits for the device to report its temperature again, or 30 minutes, before correcting further. This assumes the device's reported temperature includes the calibration, as it does in Zigbee2MQTT.
+- **Heater external temperature input**: an entity that takes a temperature from elsewhere, such as External temperature input on the Sonoff TRVZB. Ember writes the room sensor's reading to it, and writes it again every 30 minutes even if it hasn't changed, as some devices drop an external reading that isn't refreshed. The device may need a setting changed before it uses this input. On the TRVZB, set its temperature sensor to external in Zigbee2MQTT.
+
+A new value is only written when it changes by at least 0.3 °C, as battery TRVs pay for every write. Ember keeps doing this under manual control, so a temperature set on the device itself still means the room temperature. It stops while the room sensor is broken, and the device keeps the last value. The entities must belong to the same device as one of the heaters.
+
+Without either, Ember's room sensor is only shown as the current temperature.
 
 Several devices, such as the TRVs of one room, can share a thermostat. Each gets the same target, limited to its own temperature range. The thermostat is heating while any of them reports heating. A change on any one of them puts the whole thermostat under manual control.
 
@@ -133,7 +142,7 @@ While the window sensor of a thermostat is open, the output is 0 and pass-throug
 |---|---|---|
 | Timeout | 60 min | How long Ember leaves a device alone after it's changed outside Ember. |
 
-A thermostat goes under manual control when one of its devices is changed by something other than Ember, for example turning a TRV's knob or switching a plug in its app, or when its Valve entity is set. Ember then sends nothing to that thermostat's devices.
+A thermostat goes under manual control when one of its devices is changed by something other than Ember, for example turning a TRV's knob or switching a plug in its app, or when its Valve entity is set. Ember then sends nothing to that thermostat's devices, except the room temperature to a pass-through device's calibration or external temperature input.
 
 Reports within 30 seconds of Ember's own write don't count. Zigbee TRVs report in-between states, and the TRVZB adjusts its setpoint by itself shortly after a write.
 
@@ -156,6 +165,7 @@ It survives a restart.
 | Temperature sensor | The room temperature. |
 | Heaters | One or more switches, or one or more climate entities. |
 | Valve opening degree, valve closing degree | Optional. Both or neither, and only with a single climate entity. |
+| Heater temperature calibration, heater external temperature input | Optional, only with climate entities and without valve entities. At most one per heater, on the heater's own device. See [Pass-through](#pass-through). |
 | Window sensor | Optional. A window, door or opening binary sensor. |
 
 ### Settings
@@ -185,7 +195,7 @@ When Home Assistant stops, Ember leaves the devices able to run on their own:
 
 - **Valve**: opening and closing degree go back to their maximum (the TRVZB's default). The TRV gets the thermostat's target temperature and mode instead of the pinned maximum. Under manual control only the degrees are reset.
 - **Switch**: switches are turned off, as a switch can't regulate by itself.
-- **Pass-through**: nothing changes, the devices already regulate on Ember's target.
+- **Pass-through**: nothing changes, the devices already regulate on Ember's target. A calibration keeps its last value.
 
 The same happens when Ember is disabled or removed, or a thermostat is deleted. When Home Assistant starts again, each thermostat goes back to the mode it was in and takes over its devices.
 

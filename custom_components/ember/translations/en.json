@@ -157,6 +157,8 @@
             "heaters": "Heaters",
             "opening_degree": "Valve opening degree",
             "closing_degree": "Valve closing degree",
+            "temperature_calibration": "Heater temperature calibration",
+            "external_temperature_input": "Heater external temperature input",
             "window_sensor": "Window sensor"
           },
           "data_description": {
@@ -164,6 +166,8 @@
             "name": "The name of the device, for example Radiator. The thermostat is listed as the area followed by this name.",
             "heaters": "One or more switches, or one or more climate entities such as TRVs. With valve entities, choose one climate entity.",
             "opening_degree": "Optional. With both valve entities, Ember sets the TRV's valve directly. Without them, Ember passes the target temperature to the TRVs.",
+            "temperature_calibration": "Optional, for climate heaters without valve entities. A calibration entity on a heater's own device, often called Local temperature calibration. Ember adjusts it so the heater reads the same temperature as the temperature sensor above. Choose at most one per heater, and not for a heater that has an external temperature input.",
+            "external_temperature_input": "Optional, for climate heaters without valve entities. Not a sensor: a number entity on a heater's own device that accepts a temperature from elsewhere, such as External temperature input on the Sonoff TRVZB. Ember writes the temperature sensor's reading to it. The heater may need a setting changed before it uses this input, such as setting the temperature sensor to external on the TRVZB.",
             "window_sensor": "Optional. Heating stops while it's open."
           }
         },
@@ -176,6 +180,8 @@
             "heaters": "Heaters",
             "opening_degree": "Valve opening degree",
             "closing_degree": "Valve closing degree",
+            "temperature_calibration": "Heater temperature calibration",
+            "external_temperature_input": "Heater external temperature input",
             "window_sensor": "Window sensor"
           },
           "data_description": {
@@ -183,6 +189,8 @@
             "name": "The name of the device, for example Radiator. The thermostat is listed as the area followed by this name.",
             "heaters": "One or more switches, or one or more climate entities such as TRVs. With valve entities, choose one climate entity.",
             "opening_degree": "Optional. With both valve entities, Ember sets the TRV's valve directly. Without them, Ember passes the target temperature to the TRVs.",
+            "temperature_calibration": "Optional, for climate heaters without valve entities. A calibration entity on a heater's own device, often called Local temperature calibration. Ember adjusts it so the heater reads the same temperature as the temperature sensor above. Choose at most one per heater, and not for a heater that has an external temperature input.",
+            "external_temperature_input": "Optional, for climate heaters without valve entities. Not a sensor: a number entity on a heater's own device that accepts a temperature from elsewhere, such as External temperature input on the Sonoff TRVZB. Ember writes the temperature sensor's reading to it. The heater may need a setting changed before it uses this input, such as setting the temperature sensor to external on the TRVZB.",
             "window_sensor": "Optional. Heating stops while it's open."
           }
         },
@@ -258,7 +266,10 @@
         "no_heaters": "Choose at least one heater.",
         "mixed_heaters": "Choose switches or a climate entity, not both.",
         "valve_pair": "Choose both valve entities, or neither.",
-        "valve_needs_climate": "Valve entities need exactly one climate entity as heater."
+        "valve_needs_climate": "Valve entities need exactly one climate entity as heater.",
+        "room_temperature_needs_pass_through": "Calibration and external temperature input entities need climate entities as heaters, without valve entities.",
+        "room_temperature_not_on_heater": "Each calibration or external temperature input entity must belong to the same device as one of the heaters.",
+        "room_temperature_one_per_heater": "Choose at most one calibration or external temperature input entity per heater."
       },
       "abort": {
         "reconfigure_successful": "Thermostat updated."

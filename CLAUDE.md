@@ -28,7 +28,7 @@ config entry (options: central settings)
 - `actuator.py` has one class per type. The type follows from the subentry data:
   - `SwitchActuator`: one or more switches, on for the output's share of each cycle.
   - `ValveActuator`: one TRV kept in heat at its max setpoint. The output goes to the opening degree and 100 minus the output to the closing degree, with a deadband.
-  - `PassThroughActuator`: one or more climate entities that get the target and mode.
+  - `PassThroughActuator`: one or more climate entities that get the target and mode. Devices with a calibration or external temperature input entity also get the room temperature (`async_update_room`). `device_pairs` matches those entities to their climate entity by device, at runtime and in the subentry form.
   - Every service call goes through `Actuator._call`, which records Ember's context and the expected value. `is_manual_change` uses these, with `SETTLE_WINDOW` and the tolerances, to tell outside changes from Ember's own echoes.
 - `pid.py` is a plain PID (0 to 100 %, derivative on measurement, conditional integration). It has no Home Assistant imports.
 - `climate.py` is a thin view on a `Thermostat`. It restores the thermostat's state through `extra_restore_state_data` and starts it once added.
@@ -40,7 +40,7 @@ config entry (options: central settings)
 
 Behaviour to keep when changing things:
 
-- Under manual control Ember sends nothing to that thermostat's devices, except a position the user sets on the valve entity.
+- Under manual control Ember sends nothing to that thermostat's devices, except a position the user sets on the valve entity and the room temperature to a calibration or external temperature input.
 - Unknown presence counts as home, and an unavailable window sensor counts as closed, so a dead sensor never lowers the heating.
 - Valve writes are rate-limited by `VALVE_DEADBAND`. Battery TRVs pay for every write.
 - Temperatures are handled in °C. Sensors in other units are converted.

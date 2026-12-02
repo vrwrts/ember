@@ -8,7 +8,12 @@ import logging
 import time as monotonic_time
 from typing import Any
 
-from homeassistant.components.climate import ATTR_HVAC_ACTION, HVACAction, HVACMode
+from homeassistant.components.climate import (
+    ATTR_CURRENT_TEMPERATURE,
+    ATTR_HVAC_ACTION,
+    HVACAction,
+    HVACMode,
+)
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
@@ -25,11 +30,15 @@ from homeassistant.core import (
     State,
 )
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from .const import (
+    CALIBRATION_SETTLE,
     DEMAND_THRESHOLD,
+    EXTERNAL_INPUT_REFRESH,
     NUMBER_TOLERANCE,
+    ROOM_TEMPERATURE_DEADBAND,
     SETTLE_WINDOW,
     TEMP_TOLERANCE,
     VALVE_DEADBAND,
@@ -51,6 +60,35 @@ def _float(value: Any) -> float | None:
         return float(value)
     except TypeError, ValueError:
         return None
+
+
+def device_pairs(hass: HomeAssistant, climates: list[str], numbers: list[str]) -> dict[str, str]:
+    """Map each number entity to the climate entity on the same device."""
+    registry = er.async_get(hass)
+    by_device = {
+        entry.device_id: climate
+        for climate in climates
+        if (entry := registry.async_get(climate)) is not None and entry.device_id
+    }
+    return {
+        number: by_device[entry.device_id]
+        for number in numbers
+        if (entry := registry.async_get(number)) is not None and entry.device_id in by_device
+    }
+
+
+def _number_value(state: State, value: float) -> float:
+    """Round to the number entity's step and keep within its range."""
+    low = _float(state.attributes.get("min"))
+    high = _float(state.attributes.get("max"))
+    if step := _float(state.attributes.get("step")):
+        # The second round drops float noise such as 15.299999999999999.
+        value = round(round(value / step) * step, 6)
+    if low is not None:
+        value = max(value, low)
+    if high is not None:
+        value = min(value, high)
+    return value
 
 
 class Actuator:
@@ -349,11 +387,72 @@ class ValveActuator(_ClimateMixin, Actuator):
 
 
 class PassThroughActuator(_ClimateMixin, Actuator):
-    """Forwards the target and mode to climate entities that regulate themselves."""
+    """Forwards the target and mode to climate entities that regulate themselves.
 
-    def __init__(self, hass: HomeAssistant, climates: list[str]) -> None:
-        """Initialise."""
+    Devices with a calibration or external temperature input entity also get
+    the room temperature, so they regulate on the room sensor rather than on
+    their own.
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        climates: list[str],
+        calibrations: dict[str, str] | None = None,
+        inputs: list[str] | None = None,
+    ) -> None:
+        """Initialise with calibration entities mapped to their climate entity."""
         super().__init__(hass, climates)
+        self.calibrations = calibrations or {}
+        self.inputs = inputs or []
+        # Per calibration entity: the device's reading when we last wrote it, and when.
+        self._calibrated: dict[str, tuple[float, float]] = {}
+
+    async def async_update_room(self, room: float | None) -> None:
+        """Tell each device the room temperature; None while the room sensor is broken."""
+        if room is None:
+            return
+        for number, climate in self.calibrations.items():
+            await self._async_calibrate(number, climate, room)
+        for number in self.inputs:
+            await self._async_send_room(number, room)
+
+    async def _async_calibrate(self, number: str, climate: str, room: float) -> None:
+        device = self.hass.states.get(climate)
+        state = self.hass.states.get(number)
+        if not (_usable(device) and _usable(state)):
+            return
+        reading = _float(device.attributes.get(ATTR_CURRENT_TEMPERATURE))
+        offset = _float(state.state)
+        if reading is None or offset is None:
+            return
+        # Assumes the device's reading includes its calibration, as on Zigbee2MQTT.
+        if (written := self._calibrated.get(number)) is not None:
+            before, at = written
+            if reading == before and monotonic_time.monotonic() - at < CALIBRATION_SETTLE:
+                return
+            del self._calibrated[number]
+        value = _number_value(state, offset + room - reading)
+        if abs(value - offset) < ROOM_TEMPERATURE_DEADBAND:
+            return
+        self._calibrated[number] = (reading, monotonic_time.monotonic())
+        await self._call("number", "set_value", number, value, value=value)
+
+    async def _async_send_room(self, number: str, room: float) -> None:
+        state = self.hass.states.get(number)
+        if not _usable(state):
+            return
+        value = _number_value(state, room)
+        current = _float(state.state)
+        sent = self._sent.get(number)
+        if (
+            current is not None
+            and abs(value - current) < ROOM_TEMPERATURE_DEADBAND
+            and sent is not None
+            and monotonic_time.monotonic() - sent[1] < EXTERNAL_INPUT_REFRESH
+        ):
+            return
+        await self._call("number", "set_value", number, value, value=value)
 
     def _value(self, state: State) -> Any:
         return self._climate_value(state)

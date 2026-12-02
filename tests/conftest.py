@@ -20,6 +20,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, setup_test_component_platform
 
@@ -144,6 +145,8 @@ class Devices:
     trv2: MockTRV
     opening: MockNumber
     closing: MockNumber
+    calibration: MockNumber
+    external_input: MockNumber
 
 
 @pytest.fixture
@@ -156,15 +159,34 @@ async def devices(hass: HomeAssistant) -> Devices:
         MockTRV("trv2"),
         MockNumber("opening"),
         MockNumber("closing"),
+        MockNumber("calibration", 0),
+        MockNumber("external_input", 20),
     )
+    for number, low, high in ((d.calibration, -9, 9), (d.external_input, 0, 99.9)):
+        number._attr_native_min_value = low
+        number._attr_native_max_value = high
+        number._attr_native_step = 0.1
     setup_test_component_platform(hass, "switch", [d.heater, d.plug])
     setup_test_component_platform(hass, "climate", [d.trv, d.trv2])
-    setup_test_component_platform(hass, "number", [d.opening, d.closing])
+    setup_test_component_platform(
+        hass, "number", [d.opening, d.closing, d.calibration, d.external_input]
+    )
     for domain in ("switch", "climate", "number"):
         assert await async_setup_component(hass, domain, {domain: {"platform": "test"}})
     set_temperature(hass, 16)
     await hass.async_block_till_done()
     return d
+
+
+def same_device(hass: HomeAssistant, *entity_ids: str) -> None:
+    """Put entities on one device, as a Zigbee2MQTT TRV's climate and number entities are."""
+    entry = MockConfigEntry(domain="test")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("test", entity_ids[0])}
+    )
+    for entity_id in entity_ids:
+        er.async_get(hass).async_update_entity(entity_id, device_id=device.id)
 
 
 def set_temperature(hass: HomeAssistant, value: float | str) -> None:
