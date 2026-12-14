@@ -59,7 +59,7 @@ async def test_expired_manual_control_is_dropped(hass: HomeAssistant, devices: D
 
 async def test_stop_hands_valve_back(hass: HomeAssistant, devices: Devices) -> None:
     await add_thermostat(hass, VALVE, options=central(control={"kp": 50, "ki": 0, "kd": 0}))
-    assert state(hass, "climate.trv").attributes["temperature"] == 35
+    assert state(hass, "climate.trv").attributes["temperature"] == 17
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
     await hass.async_block_till_done()
     assert float(state(hass, "number.opening").state) == 100
@@ -123,7 +123,7 @@ async def test_disable_and_remove_hand_back(hass: HomeAssistant, devices: Device
 
     await hass.config_entries.async_set_disabled_by(handle.entry.entry_id, None)
     await hass.async_block_till_done()
-    assert state(hass, "climate.trv").attributes["temperature"] == 35
+    assert state(hass, "climate.trv").attributes["temperature"] == 17
     await hass.config_entries.async_remove(handle.entry.entry_id)
     await hass.async_block_till_done()
     assert float(state(hass, "number.opening").state) == 100

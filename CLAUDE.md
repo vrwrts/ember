@@ -28,7 +28,7 @@ config entry (options: central settings)
   - It tells listeners (the entities) when something changes.
 - `actuator.py` has one class per type. The type follows from the subentry data:
   - `SwitchActuator`: one or more switches, on for the output's share of each cycle.
-  - `ValveActuator`: one TRV kept in heat at its max setpoint. The output goes to the opening degree and 100 minus the output to the closing degree, with a deadband.
+  - `ValveActuator`: one TRV kept in heat at the thermostat's target, so its screen shows it. The output goes to the opening degree and 100 minus the output to the closing degree, with a deadband. The TRVZB uses the opening degree while its own regulation heats and the closing degree while it idles, so both give the same position and the setpoint doesn't move the valve.
   - `PassThroughActuator`: one or more climate entities that get the target and mode. Devices with a calibration or external temperature input entity also get the room temperature (`async_update_room`). `device_pairs` matches those entities to their climate entity by device, at runtime and in the subentry form.
   - Every service call goes through `Actuator._call`, which records Ember's context and the expected value. `is_manual_change` uses these, with `SETTLE_WINDOW` and the tolerances, to tell outside changes from Ember's own echoes.
 - `pid.py` is a plain PID (0 to 100 %, derivative on measurement, conditional integration). It has no Home Assistant imports.

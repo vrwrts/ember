@@ -419,7 +419,7 @@ class Thermostat:
         assert isinstance(self.actuator, ValveActuator)
         async with self._lock:
             self._mark_manual()
-            await self.actuator.async_set_position(position)
+            await self.actuator.async_set_position(position, self.target)
         self._notify()
 
     async def async_resume(self) -> None:
