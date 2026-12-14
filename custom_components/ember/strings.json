@@ -313,32 +313,6 @@
         "name": "Demand"
       }
     },
-    "number": {
-      "frost": {
-        "name": "Frost temperature"
-      },
-      "frost_away": {
-        "name": "Frost away temperature"
-      },
-      "eco": {
-        "name": "Eco temperature"
-      },
-      "eco_away": {
-        "name": "Eco away temperature"
-      },
-      "comfort": {
-        "name": "Comfort temperature"
-      },
-      "comfort_away": {
-        "name": "Comfort away temperature"
-      },
-      "boost": {
-        "name": "Boost temperature"
-      },
-      "boost_away": {
-        "name": "Boost away temperature"
-      }
-    },
     "sensor": {
       "calling_for_heat": {
         "name": "Thermostats calling for heat"

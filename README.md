@@ -19,7 +19,7 @@ Requires Home Assistant 2026.11 or later.
 
 Ember has one entry. It holds the settings all thermostats share: presence, presets, control, safety, windows and manual control. Change them with **Configure** on the Ember entry, which opens a menu with a page for each. Submitting a page takes you back to the menu, so you can change several pages. Choose **Save and close** in the menu to apply all changes. Closing the dialog without saving discards them.
 
-Add a thermostat with **Add thermostat**. Each one creates a `climate` entity, which starts in heat on the Eco preset. Change a thermostat with its **Reconfigure** option. Changing the Ember settings or any thermostat restarts all thermostats, which ends manual control. Changing a [preset temperature entity](#other-entities-of-a-thermostat) is the exception: it restarts nothing.
+Add a thermostat with **Add thermostat**. Each one creates a `climate` entity, which starts in heat on the Eco preset. Change a thermostat with its **Reconfigure** option. Changing the Ember settings or any thermostat restarts all thermostats, which ends manual control.
 
 ## Thermostat types
 
@@ -71,9 +71,7 @@ Several devices, such as the TRVs of one room, can share a thermostat. Each gets
 - **Output** (switch thermostats): the share of each cycle the switches are on, in %. It is 0 while the thermostat is off or a window is open, and unknown under manual control.
 - **Integral** (switch and valve thermostats, disabled by default): the integral term of the PID controller, in %. Once the room has settled, it is roughly the output the room needs to hold its target, at the reference supply temperature if a supply sensor is set. That helps when tuning. It keeps its value while the thermostat is off, a window is open or the thermostat is under manual control.
 
-Pass-through thermostats have no valve, output or integral, as their devices regulate themselves.
-
-A thermostat with its own presets (**Use central presets** off) also gets a configuration entity for each preset temperature, such as **Frost temperature** and **Frost away temperature**. They are disabled by default. Enable the ones you need, for example to let a dashboard change a temperature. They range from 5 to 30 °C in steps of 0.5 °C, like the presets page. Changing one applies the new temperature straight away, without restarting the thermostat, so manual control and a preset set for a while carry on. The value is saved in the thermostat's settings, so it survives a restart and shows on its **Reconfigure** presets page. Turning **Use central presets** back on removes the entities.
+Pass-through thermostats have none of these, as their devices regulate themselves.
 
 ## Ember settings
 
