@@ -45,7 +45,7 @@ async def test_trv_knob_starts_manual_control_until_timeout(
 
     await _wait(hass, freezer, 3600)
     assert not handle.thermostat.manual
-    assert state(hass, "climate.trv").attributes["temperature"] == 35
+    assert state(hass, "climate.trv").attributes["temperature"] == 17
 
 
 async def test_echo_within_settle_window_is_not_manual(

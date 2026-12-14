@@ -266,8 +266,10 @@ class _ClimateMixin:
 class ValveActuator(_ClimateMixin, Actuator):
     """Drives a TRV's valve through its opening and closing degree entities.
 
-    The TRV is kept in heat at its highest setpoint, so its own regulation
-    always wants to open and the opening degree decides how far it goes.
+    The TRV is kept in heat at the thermostat's target, so its screen shows it.
+    The closing degree is set to 100 minus the opening degree, so the valve
+    sits at the same position whether the TRV's own regulation has it open or
+    closed, and the setpoint doesn't change how far it opens.
     """
 
     def __init__(self, hass: HomeAssistant, climate: str, opening: str, closing: str) -> None:
@@ -290,14 +292,16 @@ class ValveActuator(_ClimateMixin, Actuator):
         return value is not None and abs(value - expected) <= NUMBER_TOLERANCE
 
     async def async_update(self, heating: bool, output: float | None, target: float) -> None:
-        """Close the valve and turn the TRV off, or pin the TRV and set the valve."""
-        await self._async_apply(heating, output or 0.0, force=False)
+        """Close the valve and turn the TRV off, or give the TRV the target and set the valve."""
+        await self._async_apply(heating, output or 0.0, target, force=False)
 
-    async def async_set_position(self, percent: float) -> None:
+    async def async_set_position(self, percent: float, target: float) -> None:
         """Set the valve as asked by the user, past the deadband."""
-        await self._async_apply(percent > 0, percent, force=True)
+        await self._async_apply(percent > 0, percent, target, force=True)
 
-    async def _async_apply(self, heating: bool, opening: float, force: bool) -> None:
+    async def _async_apply(
+        self, heating: bool, opening: float, target: float, force: bool
+    ) -> None:
         state = self.hass.states.get(self.climate)
         if not _usable(state):
             return
@@ -310,13 +314,11 @@ class ValveActuator(_ClimateMixin, Actuator):
                     hvac_mode=HVACMode.OFF,
                 )
             return
-        pinned = self._clamp(state, float("inf"))
-        if pinned != float("inf") and not self._climate_close(
-            self._climate_value(state), (HVACMode.HEAT, pinned)
-        ):
+        temperature = self._clamp(state, target)
+        if not self._climate_close(self._climate_value(state), (HVACMode.HEAT, temperature)):
             await self._call(
-                "climate", "set_temperature", self.climate, (HVACMode.HEAT, pinned),
-                temperature=pinned, hvac_mode=HVACMode.HEAT,
+                "climate", "set_temperature", self.climate, (HVACMode.HEAT, temperature),
+                temperature=temperature, hvac_mode=HVACMode.HEAT,
             )
         await self._async_write(self.opening, opening, force)
         await self._async_write(self.closing, 100 - opening, force)

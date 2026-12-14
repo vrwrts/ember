@@ -35,8 +35,8 @@ The type follows from the heaters you choose.
 
 For a TRV with valve opening degree and closing degree entities, such as the Sonoff TRVZB:
 
-- the TRV is kept in heat with its setpoint at its maximum, so its own regulation always wants to open;
-- Ember writes the output to the opening degree, and 100 minus the output to the closing degree;
+- the TRV is kept in heat with the thermostat's target as its setpoint, so its screen shows the target;
+- Ember writes the output to the opening degree, and 100 minus the output to the closing degree. The TRV uses the opening degree while its own regulation calls for heat, and the closing degree while it doesn't. Both give the same position, so the TRV's own sensor doesn't change how far the valve opens;
 - values are scaled to each entity's range;
 - a new value is only written when it changes by at least 5 %, or to close or open the valve fully. Battery TRVs pay for every write;
 - a smaller change is written once the output has stayed above, or below, the valve's position for 20 minutes. This lets Ember fine-tune a steady opening without writing more than a few times an hour.
@@ -196,13 +196,13 @@ Installs from before the central heating entry existed keep their entity IDs (`b
 
 When Home Assistant stops, Ember leaves the devices able to run on their own:
 
-- **Valve**: opening and closing degree go back to their maximum (the TRVZB's default). The TRV gets the thermostat's target temperature and mode instead of the pinned maximum. Under manual control only the degrees are reset.
+- **Valve**: opening and closing degree go back to their maximum (the TRVZB's default). The TRV keeps the thermostat's target temperature and mode. Under manual control only the degrees are reset.
 - **Switch**: switches are turned off, as a switch can't regulate by itself.
 - **Pass-through**: nothing changes, the devices already regulate on Ember's target. A calibration keeps its last value.
 
 The same happens when Ember is disabled or removed, or a thermostat is deleted. When Home Assistant starts again, each thermostat goes back to the mode it was in and takes over its devices.
 
-If Home Assistant crashes or loses power, there's no hand-back. A TRV then keeps its maximum setpoint and Ember's last valve position until Home Assistant is back.
+If Home Assistant crashes or loses power, there's no hand-back. A TRV then keeps Ember's last target and valve position until Home Assistant is back.
 
 ## Actions
 

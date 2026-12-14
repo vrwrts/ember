@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import async_fire_time_changed
 
 from .conftest import (
+    CLIMATE,
     PASS_THROUGH,
     SWITCH,
     VALVE,
@@ -23,16 +24,112 @@ from .conftest import (
 P_ONLY = central(control={"kp": 50, "ki": 0, "kd": 0})
 
 
-async def test_valve_follows_output_and_trv_is_pinned(
+async def test_valve_follows_output_and_trv_gets_target(
     hass: HomeAssistant, devices: Devices
 ) -> None:
     await add_thermostat(hass, VALVE, options=P_ONLY)
     trv = state(hass, "climate.trv")
     assert trv.state == "heat"
-    assert trv.attributes["temperature"] == 35
+    assert trv.attributes["temperature"] == 17
     assert float(state(hass, "number.opening").state) == 50.0
     assert float(state(hass, "number.closing").state) == 50.0
     assert state(hass).attributes["hvac_action"] == "heating"
+
+
+def _trv_target(hass: HomeAssistant) -> float:
+    return state(hass, "climate.trv").attributes["temperature"]
+
+
+async def test_trv_setpoint_follows_presets_and_presence(
+    hass: HomeAssistant, devices: Devices
+) -> None:
+    hass.states.async_set("person.anna", "home")
+    await add_thermostat(
+        hass, VALVE, options=central(control=P_ONLY["control"], presence={"entity": "person.anna"})
+    )
+    assert _trv_target(hass) == 17
+    await call(hass, "set_preset_mode", preset_mode="comfort")
+    assert _trv_target(hass) == 20
+
+    hass.states.async_set("person.anna", "not_home")
+    await hass.async_block_till_done()
+    assert _trv_target(hass) == 17
+
+    await call(hass, "set_temperature", temperature=19.5)
+    assert _trv_target(hass) == 19.5
+    # The degrees still decide the position, whatever the setpoint.
+    assert float(state(hass, "number.closing").state) == 100 - float(
+        state(hass, "number.opening").state
+    )
+
+
+async def test_trv_setpoint_follows_timed_preset(
+    hass: HomeAssistant, devices: Devices, freezer: FrozenDateTimeFactory
+) -> None:
+    await add_thermostat(hass, VALVE, options=P_ONLY)
+    await hass.services.async_call(
+        "ember",
+        "set_preset_mode_for",
+        {"entity_id": CLIMATE, "preset_mode": "boost", "duration": {"minutes": 15}},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert _trv_target(hass) == 23
+
+    freezer.tick(timedelta(minutes=16))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _trv_target(hass) == 17
+
+
+async def test_trv_setpoint_is_clamped_to_its_range(
+    hass: HomeAssistant, devices: Devices
+) -> None:
+    devices.trv._attr_max_temp = 21
+    devices.trv._attr_min_temp = 10
+    devices.trv.async_write_ha_state()
+    await add_thermostat(hass, VALVE, options=P_ONLY)
+    await call(hass, "set_preset_mode", preset_mode="boost")
+    assert _trv_target(hass) == 21
+    await call(hass, "set_preset_mode", preset_mode="frost")
+    assert _trv_target(hass) == 10
+
+
+async def test_unchanged_setpoint_is_not_written(
+    hass: HomeAssistant, devices: Devices, freezer: FrozenDateTimeFactory
+) -> None:
+    await add_thermostat(hass, VALVE, options=P_ONLY)
+    devices.trv.calls.clear()
+    set_temperature(hass, 16.5)
+    await _step(hass, freezer, 3)
+    assert devices.trv.calls == []
+
+    # A device that rounds to its own step reports close to, but not exactly, the target.
+    devices.trv.external(native_target_temperature=17.2)
+    await _step(hass, freezer)
+    assert devices.trv.calls == []
+
+
+async def test_own_setpoint_changes_are_not_manual(
+    hass: HomeAssistant, devices: Devices, freezer: FrozenDateTimeFactory
+) -> None:
+    handle = await add_thermostat(hass, VALVE, options=P_ONLY)
+    freezer.tick(timedelta(seconds=60))
+    await call(hass, "set_preset_mode", preset_mode="comfort")
+    assert _trv_target(hass) == 20
+    # The TRV adjusts its setpoint shortly after the write, then reports it rounded.
+    freezer.tick(timedelta(seconds=5))
+    devices.trv.external(native_target_temperature=19)
+    await hass.async_block_till_done()
+    assert not handle.thermostat.manual
+    freezer.tick(timedelta(seconds=60))
+    devices.trv.external(native_target_temperature=20.2)
+    await hass.async_block_till_done()
+    assert not handle.thermostat.manual
+
+    devices.trv.external(native_target_temperature=22)
+    await hass.async_block_till_done()
+    assert handle.thermostat.manual
 
 
 async def test_small_changes_are_not_written(
@@ -145,7 +242,7 @@ async def test_late_device_is_taken_over(hass: HomeAssistant, devices: Devices) 
     await add_thermostat(hass, VALVE, options=P_ONLY)
     devices.trv.async_write_ha_state()
     await hass.async_block_till_done()
-    assert state(hass, "climate.trv").attributes["temperature"] == 35
+    assert state(hass, "climate.trv").attributes["temperature"] == 17
 
 
 VALVE_ENTITY = "valve.living_room_valve"
@@ -208,7 +305,7 @@ async def test_closing_valve_turns_trv_off_and_opening_turns_it_on(
     assert float(state(hass, "number.opening").state) == 100.0
     assert float(state(hass, "number.closing").state) == 0.0
     assert state(hass, "climate.trv").state == "heat"
-    assert state(hass, "climate.trv").attributes["temperature"] == 35
+    assert state(hass, "climate.trv").attributes["temperature"] == 17
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
