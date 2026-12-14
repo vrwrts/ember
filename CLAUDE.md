@@ -17,12 +17,13 @@ config entry (options: central settings)
 └── central heating subentry ─▶ HeatingDemand, CallingForHeat (read every Thermostat)
 ```
 
-- `__init__.py` creates one `Thermostat` per subentry in `entry.runtime_data` and forwards the platforms. It also registers `ember.resume`. A change to the entry or a subentry reloads the entry. On disable, on removal of the entry and on deleting a subentry it hands the devices back first. A plain reload doesn't hand them back.
+- `__init__.py` creates one `Thermostat` per subentry in `entry.runtime_data` and forwards the platforms. It also registers `ember.resume` and `ember.set_preset_mode_for`. A change to the entry or a subentry reloads the entry. On disable, on removal of the entry and on deleting a subentry it hands the devices back first. A plain reload doesn't hand them back.
 - `config_flow.py` holds the config flow, the options flow and the subentry flow. The config flow creates the entry with `DEFAULT_CENTRAL`. The options flow opens a menu with one page per group of central settings (`PAGES`), a `central_heating` checklist page (only with a central heating and thermostats) and a `save` item labelled "Save and close". Submitting a page keeps its values in the flow and returns to the menu, and `save` writes them all at once. The checklist writes each thermostat's own `central_heating` toggle, so that toggle stays the single source. The subentry flow asks for devices in `user`/`reconfigure`, then for central heating and the two "use central" toggles in `settings`. The `presets` and `control` pages follow only for toggles that are off. Presets are stored flat (`comfort`, `comfort_away`) but shown as a section per preset with a home and an away field (`_presets_schema`, `_presets_from_form`).
 - `thermostat.py` holds all behaviour of one thermostat:
   - the target from preset and presence, or a temperature set by hand;
   - the control loop on a fixed interval: PID output, scaled for the supply temperature when a supply sensor is set, window pause, stale sensor fallback with a repair issue;
   - manual control with its timeout;
+  - a preset set for a while (`ember.set_preset_mode_for`) and the setting it goes back to;
   - restore data, and the hand-back on `EVENT_HOMEASSISTANT_STOP`.
   - It tells listeners (the entities) when something changes.
 - `actuator.py` has one class per type. The type follows from the subentry data:

@@ -3,3 +3,26 @@ resume:
     entity:
       integration: ember
       domain: climate
+
+set_preset_mode_for:
+  target:
+    entity:
+      integration: ember
+      domain: climate
+  fields:
+    preset_mode:
+      required: true
+      example: boost
+      selector:
+        select:
+          options:
+            - frost
+            - eco
+            - comfort
+            - boost
+          translation_key: preset_mode
+    duration:
+      required: true
+      example: "00:15:00"
+      selector:
+        duration:

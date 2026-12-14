@@ -61,7 +61,7 @@ Several devices, such as the TRVs of one room, can share a thermostat. Each gets
 - **Off**: switches off, valve closed and TRV off, or the pass-through devices off.
 - **Heat**: Ember controls the devices.
 - **Presets**: Frost, Eco, Comfort and Boost. Setting a temperature by hand switches the preset to none.
-- **Attributes**: `output` (switch and valve), `window_open`, `manual_control` and `manual_until`.
+- **Attributes**: `output` (switch and valve), `window_open`, `manual_control`, `manual_until` and `preset_until`, the end of a preset set with [`ember.set_preset_mode_for`](#emberset_preset_mode_for).
 
 `hvac_action` is read from the devices: heating while a switch is on, the valve is more than 5 % open, or a pass-through device reports heating.
 
@@ -149,7 +149,7 @@ Reports within 30 seconds of Ember's own write don't count. Zigbee TRVs report i
 Manual control ends when:
 
 - the timeout runs out. Another change on the device restarts it;
-- you change the Ember thermostat's mode, preset or temperature;
+- you change the Ember thermostat's mode, preset or temperature, also with [`ember.set_preset_mode_for`](#emberset_preset_mode_for);
 - you call [`ember.resume`](#emberresume).
 
 It survives a restart.
@@ -206,6 +206,24 @@ If Home Assistant crashes or loses power, there's no hand-back. A TRV then keeps
 ### `ember.resume`
 
 Ends manual control of the targeted Ember thermostats and takes over their devices straight away.
+
+### `ember.set_preset_mode_for`
+
+Sets a preset on the targeted Ember thermostats for a while, then puts back what they were set to before: their preset, or their temperature if they had none. The mode stays as it is, so a thermostat that is off stays off.
+
+```yaml
+action: ember.set_preset_mode_for
+target:
+  entity_id: climate.office
+data:
+  preset_mode: boost
+  duration: "00:15:00"
+```
+
+- Calling it again before the time runs out sets the new preset and end time. The thermostat still goes back to what it was set to before the first call.
+- Changing the thermostat's mode, preset or temperature ends it early. The new setting stays.
+- A change on a device ends it early too. The thermostat goes back to its earlier setting straight away, then goes under [manual control](#manual-control) as usual.
+- It survives a restart. If it ran out while Home Assistant was down, the thermostat goes back when Home Assistant starts.
 
 ## Development
 

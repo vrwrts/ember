@@ -26,6 +26,7 @@
     }
   },
   "services": {
-    "resume": { "service": "mdi:play-circle-outline" }
+    "resume": { "service": "mdi:play-circle-outline" },
+    "set_preset_mode_for": { "service": "mdi:timer-outline" }
   }
 }

@@ -157,6 +157,10 @@ class Thermostat:
         self.preset: str | None = DEFAULT_PRESET
         self.manual_target: float | None = None
         self.manual_until: datetime | None = None
+        # A preset set for a while: when it ends, and the preset and manual
+        # target to go back to.
+        self.preset_until: datetime | None = None
+        self._return: tuple[str | None, float | None] = (None, None)
         self.output: float | None = None
         self.window_open = False
         self.stale = False
@@ -168,6 +172,7 @@ class Thermostat:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_window: CALLBACK_TYPE | None = None
         self._unsub_manual: CALLBACK_TYPE | None = None
+        self._unsub_hold: CALLBACK_TYPE | None = None
         self._unsub_stop: CALLBACK_TYPE | None = None
         self._stopped = True
 
@@ -185,6 +190,10 @@ class Thermostat:
         self.pid.integral = min(max(float(data.get("integral") or 0), 0), 100)
         if until := data.get("manual_until"):
             self.manual_until = dt_util.parse_datetime(until)
+        if until := data.get("preset_until"):
+            self.preset_until = dt_util.parse_datetime(until)
+            preset = data.get("return_preset")
+            self._return = (preset if preset in PRESETS else None, data.get("return_target"))
 
     def stored(self) -> dict[str, Any]:
         """State to keep across restarts."""
@@ -194,6 +203,9 @@ class Thermostat:
             "manual_target": self.manual_target,
             "integral": self.pid.integral,
             "manual_until": self.manual_until.isoformat() if self.manual_until else None,
+            "preset_until": self.preset_until.isoformat() if self.preset_until else None,
+            "return_preset": self._return[0],
+            "return_target": self._return[1],
         }
 
     # Lifecycle
@@ -237,6 +249,13 @@ class Thermostat:
                 self._schedule_manual_end()
             else:
                 self.manual_until = None
+        if self.preset_until is not None:
+            # Unlike manual control, a hold that ran out while stopped still
+            # goes back, so a boost never sticks.
+            if self.preset_until > dt_util.utcnow():
+                self._schedule_hold_end()
+            else:
+                self._end_hold(go_back=True)
         self.hass.async_create_task(self.async_control(), eager_start=False)
 
     @callback
@@ -246,10 +265,10 @@ class Thermostat:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        for unsub in (self._unsub_window, self._unsub_manual, self._unsub_stop):
+        for unsub in (self._unsub_window, self._unsub_manual, self._unsub_hold, self._unsub_stop):
             if unsub:
                 unsub()
-        self._unsub_window = self._unsub_manual = self._unsub_stop = None
+        self._unsub_window = self._unsub_manual = self._unsub_hold = self._unsub_stop = None
         self.actuator.suspend()
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
@@ -377,7 +396,18 @@ class Thermostat:
         self.preset = None
         await self._async_user_change()
 
+    async def async_set_preset_for(self, preset: str, duration: timedelta) -> None:
+        """Set a preset for a while, then go back to the setting from before the first call."""
+        if self.preset_until is None:
+            self._return = (self.preset, self.manual_target)
+        self.preset = preset
+        self.preset_until = dt_util.utcnow() + duration
+        self._schedule_hold_end()
+        self._clear_manual()
+        await self.async_control()
+
     async def _async_user_change(self) -> None:
+        self._end_hold(go_back=False)
         self._clear_manual()
         await self.async_control()
 
@@ -519,6 +549,8 @@ class Thermostat:
         if not self.manual:
             _LOGGER.debug("%s: under manual control", self.title)
         self.manual_until = dt_util.utcnow() + self.manual_timeout
+        # Go back now, so manual control ends on the setting from before the hold.
+        self._end_hold(go_back=True)
         self.actuator.suspend()
         self._schedule_manual_end()
 
@@ -541,3 +573,31 @@ class Thermostat:
         if self.manual:
             _LOGGER.debug("%s: back under Ember", self.title)
         self.manual_until = None
+
+    # Preset for a while
+
+    def _schedule_hold_end(self) -> None:
+        if self._unsub_hold:
+            self._unsub_hold()
+
+        @callback
+        def end(_now: datetime) -> None:
+            self._unsub_hold = None
+            self._end_hold(go_back=True)
+            self.hass.async_create_task(self.async_control(), eager_start=False)
+
+        assert self.preset_until is not None
+        self._unsub_hold = async_track_point_in_utc_time(self.hass, end, self.preset_until)
+
+    def _end_hold(self, go_back: bool) -> None:
+        if self._unsub_hold:
+            self._unsub_hold()
+            self._unsub_hold = None
+        if self.preset_until is None:
+            return
+        if go_back:
+            self.preset, self.manual_target = self._return
+            if self.preset is None and self.manual_target is None:
+                self.preset = DEFAULT_PRESET
+        self.preset_until = None
+        self._return = (None, None)
