@@ -2,9 +2,12 @@
 
 from datetime import timedelta
 
+import pytest
+
 from freezegun.api import FrozenDateTimeFactory
 
 from homeassistant.config_entries import SOURCE_RECONFIGURE
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import async_fire_time_changed
@@ -43,6 +46,7 @@ async def _set(hass: HomeAssistant, entity_id: str, value: float) -> None:
     await hass.async_block_till_done()
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_numbers_for_own_presets(hass: HomeAssistant, devices: Devices) -> None:
     await _own_presets(hass)
     for preset in ("frost", "eco", "comfort", "boost"):
@@ -55,6 +59,16 @@ async def test_numbers_for_own_presets(hass: HomeAssistant, devices: Devices) ->
     assert attributes["unit_of_measurement"] == "°C"
 
 
+async def test_numbers_are_disabled_by_default(hass: HomeAssistant, devices: Devices) -> None:
+    await _own_presets(hass)
+    entity = er.async_get(hass).async_get(FROST)
+    assert entity is not None
+    assert entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert entity.entity_category is EntityCategory.CONFIG
+    assert hass.states.get(FROST) is None
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_no_numbers_with_central_presets(hass: HomeAssistant, devices: Devices) -> None:
     await add_thermostat(hass, PASS_THROUGH)
     assert hass.states.async_entity_ids("number") == [
@@ -65,6 +79,7 @@ async def test_no_numbers_with_central_presets(hass: HomeAssistant, devices: Dev
     ]
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_number_change_applies_without_restart(
     hass: HomeAssistant, devices: Devices
 ) -> None:
@@ -84,6 +99,7 @@ async def test_number_change_applies_without_restart(
     }
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_number_change_keeps_manual_control(
     hass: HomeAssistant, devices: Devices, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -106,6 +122,7 @@ async def test_number_change_keeps_manual_control(
     assert state(hass).attributes["temperature"] == 19
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_number_change_keeps_preset_for_a_while(
     hass: HomeAssistant, devices: Devices
 ) -> None:
@@ -124,6 +141,7 @@ async def test_number_change_keeps_preset_for_a_while(
     assert trv_target(hass) == 24
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_number_value_survives_restart(hass: HomeAssistant, devices: Devices) -> None:
     handle = await _own_presets(hass)
     await _set(hass, FROST_AWAY, 12.5)
@@ -150,6 +168,7 @@ async def test_number_value_survives_restart(hass: HomeAssistant, devices: Devic
     assert {str(k): k.default() for k in section} == {"home": 7, "away": 12.5}
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_switching_to_central_presets_removes_numbers(
     hass: HomeAssistant, devices: Devices
 ) -> None:

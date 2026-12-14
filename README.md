@@ -73,7 +73,7 @@ Several devices, such as the TRVs of one room, can share a thermostat. Each gets
 
 Pass-through thermostats have no valve, output or integral, as their devices regulate themselves.
 
-A thermostat with its own presets (**Use central presets** off) also gets a number entity for each preset temperature, such as **Frost temperature** and **Frost away temperature**. They range from 5 to 30 °C in steps of 0.5 °C, like the presets page. Changing one applies the new temperature straight away, without restarting the thermostat, so manual control and a preset set for a while carry on. The value is saved in the thermostat's settings, so it survives a restart and shows on its **Reconfigure** presets page. Turning **Use central presets** back on removes the entities.
+A thermostat with its own presets (**Use central presets** off) also gets a configuration entity for each preset temperature, such as **Frost temperature** and **Frost away temperature**. They are disabled by default. Enable the ones you need, for example to let a dashboard change a temperature. They range from 5 to 30 °C in steps of 0.5 °C, like the presets page. Changing one applies the new temperature straight away, without restarting the thermostat, so manual control and a preset set for a while carry on. The value is saved in the thermostat's settings, so it survives a restart and shows on its **Reconfigure** presets page. Turning **Use central presets** back on removes the entities.
 
 ## Ember settings
 
