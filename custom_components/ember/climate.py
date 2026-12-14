@@ -74,6 +74,8 @@ class EmberClimate(ClimateEntity, RestoreEntity):
         self.async_on_remove(self.thermostat.add_listener(self._handle_update))
         self.async_on_remove(self.thermostat.stop)
         await self.thermostat.async_start()
+        # HA writes the state straight after this, so it shows what was restored.
+        self._refresh()
 
     @property
     def extra_restore_state_data(self) -> ExtraStoredData:

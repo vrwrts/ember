@@ -138,7 +138,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: EmberConfigEntry) -> boo
         subentry.subentry_id: Thermostat(hass, entry, subentry)
         for subentry in entry.get_subentries_of_type(SUBENTRY_THERMOSTAT)
     }
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # The climate entities restore and start the thermostats, so the other
+    # entities' first state already has the restored integral and the output.
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[:1])
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS[1:])
     # Adding, changing or removing a thermostat updates the entry without reloading it.
     entry.async_on_unload(entry.add_update_listener(_async_update))
     return True
