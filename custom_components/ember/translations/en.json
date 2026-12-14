@@ -332,6 +332,20 @@
     "resume": {
       "name": "Resume",
       "description": "Ends manual control of Ember thermostats and takes over their devices straight away."
+    },
+    "set_preset_mode_for": {
+      "name": "Set preset mode for a while",
+      "description": "Sets a preset on Ember thermostats for a while, then puts back what they were set to before.",
+      "fields": {
+        "preset_mode": {
+          "name": "Preset",
+          "description": "The preset to set."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long to keep the preset."
+        }
+      }
     }
   },
   "issues": {
@@ -343,6 +357,19 @@
   "exceptions": {
     "resume_needs_target": {
       "message": "Choose the Ember thermostats to resume."
+    },
+    "set_preset_mode_for_needs_target": {
+      "message": "Choose the Ember thermostats to set the preset on."
+    }
+  },
+  "selector": {
+    "preset_mode": {
+      "options": {
+        "frost": "Frost",
+        "eco": "Eco",
+        "comfort": "Comfort",
+        "boost": "Boost"
+      }
     }
   }
 }

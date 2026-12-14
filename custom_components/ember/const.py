@@ -103,6 +103,8 @@ MAX_TEMP: Final = 30.0
 TEMP_STEP: Final = 0.5
 
 SERVICE_RESUME: Final = "resume"
+SERVICE_SET_PRESET_MODE_FOR: Final = "set_preset_mode_for"
+ATTR_DURATION: Final = "duration"
 
 # Smallest valve change worth a write. Battery TRVs pay for every radio message,
 # and a few percent makes no difference to the room.

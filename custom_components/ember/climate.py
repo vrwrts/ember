@@ -98,6 +98,7 @@ class EmberClimate(ClimateEntity, RestoreEntity):
         attributes: dict[str, Any] = {
             "manual_control": t.manual,
             "manual_until": t.manual_until.isoformat() if t.manual_until else None,
+            "preset_until": t.preset_until.isoformat() if t.preset_until else None,
             "window_open": t.window_open,
         }
         if t.output is not None:

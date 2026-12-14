@@ -7,6 +7,7 @@ import logging
 
 import probatio
 
+from homeassistant.components.climate import ATTR_PRESET_MODE
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -21,11 +22,14 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 
 from .const import (
+    ATTR_DURATION,
     CENTRAL_HEATING_SUBENTRY,
     DEFAULT_CENTRAL,
     DOMAIN,
+    PRESETS,
     SECTION_SUPPLY,
     SERVICE_RESUME,
+    SERVICE_SET_PRESET_MODE_FOR,
     SUBENTRY_CENTRAL_HEATING,
     SUBENTRY_THERMOSTAT,
 )
@@ -47,12 +51,10 @@ DATA_UNLOADED: HassKey[dict[str, dict[str, Thermostat]]] = HassKey(f"{DOMAIN}_un
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the actions."""
 
-    async def resume(call: ServiceCall) -> None:
+    def targets(call: ServiceCall, needs_target: str) -> list[Thermostat]:
         selection = TargetSelection(call.data)
         if not selection.has_any_target:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="resume_needs_target"
-            )
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key=needs_target)
         selected = async_extract_referenced_entity_ids(hass, selection, expand_group=False)
         registry = er.async_get(hass)
         subentries = {
@@ -60,17 +62,40 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             for entity_id in selected.referenced | selected.indirectly_referenced
             if (entry := registry.async_get(entity_id)) is not None and entry.platform == DOMAIN
         }
+        return [
+            thermostat
+            for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+            for subentry_id, thermostat in entry.runtime_data.items()
+            if subentry_id in subentries
+        ]
+
+    async def resume(call: ServiceCall) -> None:
+        await asyncio.gather(
+            *(t.async_resume() for t in targets(call, "resume_needs_target"))
+        )
+
+    async def set_preset_mode_for(call: ServiceCall) -> None:
         await asyncio.gather(
             *(
-                thermostat.async_resume()
-                for entry in hass.config_entries.async_loaded_entries(DOMAIN)
-                for subentry_id, thermostat in entry.runtime_data.items()
-                if subentry_id in subentries
+                t.async_set_preset_for(call.data[ATTR_PRESET_MODE], call.data[ATTR_DURATION])
+                for t in targets(call, "set_preset_mode_for_needs_target")
             )
         )
 
     hass.services.async_register(
         DOMAIN, SERVICE_RESUME, resume, probatio.Schema(cv.ENTITY_SERVICE_FIELDS)
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_PRESET_MODE_FOR,
+        set_preset_mode_for,
+        probatio.Schema(
+            {
+                **cv.ENTITY_SERVICE_FIELDS,
+                probatio.Required(ATTR_PRESET_MODE): probatio.In(PRESETS),
+                probatio.Required(ATTR_DURATION): cv.positive_time_period,
+            }
+        ),
     )
     return True
 
