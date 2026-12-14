@@ -266,7 +266,10 @@ class Thermostat:
                 self._schedule_hold_end()
             else:
                 self._end_hold(go_back=True)
-        self.hass.async_create_task(self.async_control(), eager_start=False)
+        # Work out the output now, so the entities' first state already has it.
+        # The devices get it from the first pass straight after.
+        self._work_out()
+        self.hass.async_create_task(self.async_control(work_out=False), eager_start=False)
 
     @callback
     def stop(self) -> None:
@@ -443,8 +446,11 @@ class Thermostat:
     async def _async_tick(self, _now: datetime) -> None:
         await self.async_control()
 
-    async def async_control(self) -> None:
-        """Work out the output and send it to the devices."""
+    async def async_control(self, work_out: bool = True) -> None:
+        """Work out the output and send it to the devices.
+
+        Without `work_out` it sends the output worked out last, as at start.
+        """
         async with self._lock:
             if self._stopped:
                 return
@@ -464,22 +470,30 @@ class Thermostat:
                 await self.actuator.async_update(heat and not self.window_open, None, target)
                 self._notify()
                 return
-            self.stale = heat and self._sensor_stale()
-            self._update_issue()
-            output = 0.0
-            if heat and not self.window_open:
-                if self.stale or (current := self.current_temperature) is None:
-                    output = float(self.safety[CONF_FALLBACK_OUTPUT])
-                    self.pid.pause()
-                else:
-                    output = self.pid.update(
-                        target, current, monotonic_time.monotonic(), self._supply_gain(current)
-                    )
-            else:
-                self.pid.pause()
-            self.output = output if heat else None
-            await self.actuator.async_update(heat, output, target)
+            if work_out:
+                self._work_out()
+            await self.actuator.async_update(heat, self.output or 0.0, target)
             self._notify()
+
+    def _work_out(self) -> None:
+        """Run the PID and set the output, without sending it."""
+        if self.manual or self.kind == TYPE_PASS_THROUGH:
+            return
+        heat = self.hvac_mode == HVACMode.HEAT
+        self.stale = heat and self._sensor_stale()
+        self._update_issue()
+        output = 0.0
+        if heat and not self.window_open:
+            if self.stale or (current := self.current_temperature) is None:
+                output = float(self.safety[CONF_FALLBACK_OUTPUT])
+                self.pid.pause()
+            else:
+                output = self.pid.update(
+                    self.target, current, monotonic_time.monotonic(), self._supply_gain(current)
+                )
+        else:
+            self.pid.pause()
+        self.output = output if heat else None
 
     def _update_issue(self) -> None:
         if self.stale:
