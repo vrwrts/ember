@@ -55,6 +55,11 @@ def _usable(state: State | None) -> bool:
     return state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 
+def returned(event: Event[EventStateChangedData]) -> bool:
+    """Whether an entity appeared or came back from unavailable or unknown."""
+    return not _usable(event.data["old_state"]) and _usable(event.data["new_state"])
+
+
 def _float(value: Any) -> float | None:
     try:
         return float(value)
@@ -101,6 +106,8 @@ class Actuator:
         self._ours: deque[str] = deque(maxlen=OWN_CONTEXTS)
         # What we last asked of each entity, and when.
         self._sent: dict[str, tuple[Any, float]] = {}
+        # When each entity last came back from unavailable or unknown.
+        self._returned: dict[str, float] = {}
 
     async def async_update(self, heating: bool, output: float | None, target: float) -> None:
         """Bring the devices in line with the thermostat."""
@@ -126,20 +133,28 @@ class Actuator:
         """Whether a state change on one of our entities was made by something else.
 
         Under manual control any outside change counts, so it restarts the timer
-        even when it happens to match what Ember last sent.
+        even when it happens to match what Ember last sent. A device that has
+        just come back isn't either: it may report a few times with old values.
         """
         old, new = event.data["old_state"], event.data["new_state"]
+        entity_id = event.data["entity_id"]
+        now = monotonic_time.monotonic()
+        if returned(event):
+            self._returned[entity_id] = now
+            return False
         if not (_usable(old) and _usable(new)) or event.context.id in self._ours:
             return False
         value = self._value(new)
         if value == self._value(old):
             return False
+        if (back := self._returned.get(entity_id)) is not None and now - back < SETTLE_WINDOW:
+            return False
         if manual:
             return True
-        if (sent := self._sent.get(event.data["entity_id"])) is None:
+        if (sent := self._sent.get(entity_id)) is None:
             return False
         expected, at = sent
-        if monotonic_time.monotonic() - at < SETTLE_WINDOW:
+        if now - at < SETTLE_WINDOW:
             return False
         return not self._close(value, expected)
 
@@ -172,6 +187,8 @@ class SwitchActuator(Actuator):
         self.cycle = cycle
         self.min_time = min_time
         self._output = 0.0
+        # Whether the cycle has the switches on right now.
+        self._on = False
         self._unsub_cycle: CALLBACK_TYPE | None = None
         self._unsub_off: CALLBACK_TYPE | None = None
 
@@ -186,6 +203,9 @@ class SwitchActuator(Actuator):
                 self.hass, self._async_cycle, timedelta(seconds=self.cycle), name="ember cycle"
             )
             await self._async_cycle()
+        else:
+            # Mid-cycle: only brings a switch that has just come back in line.
+            await self._async_set(self._on)
 
     async def _async_cycle(self, *_: Any) -> None:
         on = self._output / 100 * self.cycle
@@ -203,6 +223,7 @@ class SwitchActuator(Actuator):
         await self._async_set(False)
 
     async def _async_set(self, on: bool) -> None:
+        self._on = on
         for entity_id in self.entity_ids:
             state = self.hass.states.get(entity_id)
             if not _usable(state) or (state.state == STATE_ON) == on:
@@ -407,6 +428,8 @@ class PassThroughActuator(_ClimateMixin, Actuator):
         super().__init__(hass, climates)
         self.calibrations = calibrations or {}
         self.inputs = inputs or []
+        # Watched only so one coming back gets the room temperature straight away.
+        self.room_inputs = [*self.calibrations, *self.inputs]
         # Per calibration entity: the device's reading when we last wrote it, and when.
         self._calibrated: dict[str, tuple[float, float]] = {}
 

@@ -44,6 +44,7 @@ from .actuator import (
     SwitchActuator,
     ValveActuator,
     device_pairs,
+    returned,
 )
 from .const import (
     AWAY_SUFFIX,
@@ -223,6 +224,12 @@ class Thermostat:
                 self.hass, self.actuator.entity_ids, self._handle_device
             )
         )
+        if isinstance(self.actuator, PassThroughActuator) and self.actuator.room_inputs:
+            watch(
+                async_track_state_change_event(
+                    self.hass, self.actuator.room_inputs, self._handle_room_input
+                )
+            )
         if self.presence_entity:
             watch(
                 async_track_state_change_event(
@@ -360,7 +367,11 @@ class Thermostat:
 
     def _sensor_stale(self) -> bool:
         state = self.hass.states.get(self.sensor)
-        if self.current_temperature is None or state is None:
+        if state is None or state.state == STATE_UNAVAILABLE:
+            return True
+        # Unknown is a sensor that hasn't reported yet, such as a battery sensor
+        # after a restart, so it gets the timeout like a quiet one.
+        if state.state != STATE_UNKNOWN and self.current_temperature is None:
             return True
         timeout = timedelta(minutes=float(self.safety[CONF_SENSOR_TIMEOUT]))
         return dt_util.utcnow() - state.last_reported > timeout
@@ -488,17 +499,18 @@ class Thermostat:
     # Events
 
     @callback
-    def _handle_sensor(self, _event: Event[EventStateChangedData]) -> None:
-        # Readings feed the PID on the next tick; only leaving safety acts now.
-        if self.stale and not self._sensor_stale():
+    def _handle_sensor(self, event: Event[EventStateChangedData]) -> None:
+        # Readings feed the PID on the next tick; a first reading and leaving
+        # safety act now.
+        if returned(event) or (self.stale and not self._sensor_stale()):
             self.hass.async_create_task(self.async_control(), eager_start=False)
         self._notify()
 
     @callback
-    def _handle_supply(self, _event: Event[EventStateChangedData]) -> None:
+    def _handle_supply(self, event: Event[EventStateChangedData]) -> None:
         assert self.supply_entity
         supply = self._celsius(self.supply_entity)
-        if (
+        if returned(event) or (
             supply is not None
             and self._supply is not None
             and abs(supply - self._supply) >= SUPPLY_JUMP
@@ -513,11 +525,17 @@ class Thermostat:
     def _handle_device(self, event: Event[EventStateChangedData]) -> None:
         if self.actuator.is_manual_change(event, self.manual):
             self._mark_manual()
-        elif (old := event.data["old_state"]) is None or old.state == STATE_UNAVAILABLE:
+        elif returned(event):
             # A device that appears or comes back, such as after Zigbee starts
-            # later than Ember, gets the current state straight away.
+            # later than Ember, gets the current state straight away. Until then
+            # it may still have what the hand-back left on it.
             self.hass.async_create_task(self.async_control(), eager_start=False)
         self._notify()
+
+    @callback
+    def _handle_room_input(self, event: Event[EventStateChangedData]) -> None:
+        if returned(event):
+            self.hass.async_create_task(self.async_control(), eager_start=False)
 
     def _window_state_open(self) -> bool:
         # Unavailable counts as closed, so a dead contact sensor doesn't stop the heating.

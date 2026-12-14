@@ -124,10 +124,10 @@ When the supply is less than 5 °C above the room, for example with the fire out
 
 | Option | Default | |
 |---|---|---|
-| Sensor timeout | 120 min | A room sensor that's unavailable, or hasn't reported for this long, is treated as broken. |
+| Sensor timeout | 120 min | A room sensor that's unavailable, or hasn't reported for this long, is treated as broken. A sensor that is unknown, such as a battery sensor that hasn't reported since Home Assistant started, gets the same time. |
 | Fallback output | 20 % | Valve opening or switch share while the sensor is broken. |
 
-Ember raises a repair issue while a sensor is broken, and clears it when readings return. Battery sensors that only report changes can stay silent for a long time in a stable room, so keep the timeout at a few hours.
+Until a room sensor has a reading, the thermostat runs on the fallback output. Ember raises a repair issue while a sensor is broken, and clears it when readings return. Battery sensors that only report changes can stay silent for a long time in a stable room, so keep the timeout at a few hours.
 
 ### Windows
 
@@ -146,7 +146,7 @@ While the window sensor of a thermostat is open, the output is 0 and pass-throug
 
 A thermostat goes under manual control when one of its devices is changed by something other than Ember, for example turning a TRV's knob or switching a plug in its app, or when its Valve entity is set. Ember then sends nothing to that thermostat's devices, except the room temperature to a pass-through device's calibration or external temperature input.
 
-Reports within 30 seconds of Ember's own write don't count. Zigbee TRVs report in-between states, and the TRVZB adjusts its setpoint by itself shortly after a write.
+Reports within 30 seconds of Ember's own write don't count. Zigbee TRVs report in-between states, and the TRVZB adjusts its setpoint by itself shortly after a write. Reports within 30 seconds of a device coming back from unavailable or unknown don't count either.
 
 Manual control ends when:
 
@@ -201,6 +201,8 @@ When Home Assistant stops, Ember leaves the devices able to run on their own:
 - **Pass-through**: nothing changes, the devices already regulate on Ember's target. A calibration keeps its last value.
 
 The same happens when Ember is disabled or removed, or a thermostat is deleted. When Home Assistant starts again, each thermostat goes back to the mode it was in and takes over its devices.
+
+Zigbee devices often show as unknown for a minute or two after a restart, until they report. Ember takes over each device as soon as it reports, so the hand-back's settings don't stay until the next control interval. The same goes for a device that comes back after dropping off the network, and for a room sensor, supply sensor or presence entity that comes back.
 
 If Home Assistant crashes or loses power, there's no hand-back. A TRV then keeps Ember's last target and valve position until Home Assistant is back.
 
