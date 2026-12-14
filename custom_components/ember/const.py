@@ -60,6 +60,8 @@ CONF_HEATERS: Final = "heaters"
 CONF_OPENING: Final = "opening_degree"
 CONF_CLOSING: Final = "closing_degree"
 CONF_WINDOW: Final = "window_sensor"
+# A thermostat's own presence entity, used instead of the central one.
+CONF_PRESENCE: Final = "presence_entity"
 CONF_CALIBRATION: Final = "temperature_calibration"
 CONF_EXTERNAL_INPUT: Final = "external_temperature_input"
 CONF_CENTRAL_HEATING: Final = "central_heating"

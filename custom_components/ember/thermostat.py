@@ -64,6 +64,7 @@ from .const import (
     CONF_MIN_SWITCH_TIME,
     CONF_OPEN_DELAY,
     CONF_OPENING,
+    CONF_PRESENCE,
     CONF_REFERENCE,
     CONF_SENSOR,
     CONF_SENSOR_TIMEOUT,
@@ -108,13 +109,16 @@ class Thermostat:
         self.name: str = data.get(CONF_NAME, subentry.title)
         self.area: str | None = data.get(CONF_AREA)
         central = entry.options
+        self.own_presets = not data[CONF_USE_CENTRAL_PRESETS]
         self.presets: dict[str, float] = (
-            central[SECTION_PRESETS] if data[CONF_USE_CENTRAL_PRESETS] else data[SECTION_PRESETS]
+            data[SECTION_PRESETS] if self.own_presets else central[SECTION_PRESETS]
         )
         self.control: dict[str, float] = (
             central[SECTION_CONTROL] if data[CONF_USE_CENTRAL_CONTROL] else data[SECTION_CONTROL]
         )
-        self.presence_entity: str | None = central[SECTION_PRESENCE].get(CONF_ENTITY)
+        self.presence_entity: str | None = data.get(CONF_PRESENCE) or central[
+            SECTION_PRESENCE
+        ].get(CONF_ENTITY)
         self.supply_entity: str | None = central[SECTION_SUPPLY].get(CONF_ENTITY)
         self.supply_reference = float(central[SECTION_SUPPLY][CONF_REFERENCE])
         # The supply the last output was scaled for.
@@ -404,6 +408,21 @@ class Thermostat:
         self.preset_until = dt_util.utcnow() + duration
         self._schedule_hold_end()
         self._clear_manual()
+        await self.async_control()
+
+    async def async_set_preset_temperature(self, key: str, temperature: float) -> None:
+        """Change one of this thermostat's own preset temperatures without a restart.
+
+        The subentry stays the place it's stored. The entry's update listener
+        sees that the running thermostat already has it and doesn't reload, so
+        manual control and a preset set for a while carry on.
+        """
+        assert self.own_presets
+        self.presets = {**self.presets, key: temperature}
+        subentry = self.entry.subentries[self.subentry_id]
+        self.hass.config_entries.async_update_subentry(
+            self.entry, subentry, data={**subentry.data, SECTION_PRESETS: self.presets}
+        )
         await self.async_control()
 
     async def _async_user_change(self) -> None:

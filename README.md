@@ -19,7 +19,7 @@ Requires Home Assistant 2026.11 or later.
 
 Ember has one entry. It holds the settings all thermostats share: presence, presets, control, safety, windows and manual control. Change them with **Configure** on the Ember entry, which opens a menu with a page for each. Submitting a page takes you back to the menu, so you can change several pages. Choose **Save and close** in the menu to apply all changes. Closing the dialog without saving discards them.
 
-Add a thermostat with **Add thermostat**. Each one creates a `climate` entity, which starts in heat on the Eco preset. Change a thermostat with its **Reconfigure** option. Changing the Ember settings or any thermostat restarts all thermostats, which ends manual control.
+Add a thermostat with **Add thermostat**. Each one creates a `climate` entity, which starts in heat on the Eco preset. Change a thermostat with its **Reconfigure** option. Changing the Ember settings or any thermostat restarts all thermostats, which ends manual control. Changing a [preset temperature entity](#other-entities-of-a-thermostat) is the exception: it restarts nothing.
 
 ## Thermostat types
 
@@ -71,7 +71,9 @@ Several devices, such as the TRVs of one room, can share a thermostat. Each gets
 - **Output** (switch thermostats): the share of each cycle the switches are on, in %. It is 0 while the thermostat is off or a window is open, and unknown under manual control.
 - **Integral** (switch and valve thermostats, disabled by default): the integral term of the PID controller, in %. Once the room has settled, it is roughly the output the room needs to hold its target, at the reference supply temperature if a supply sensor is set. That helps when tuning. It keeps its value while the thermostat is off, a window is open or the thermostat is under manual control.
 
-Pass-through thermostats have none of these, as their devices regulate themselves.
+Pass-through thermostats have no valve, output or integral, as their devices regulate themselves.
+
+A thermostat with its own presets (**Use central presets** off) also gets a number entity for each preset temperature, such as **Frost temperature** and **Frost away temperature**. They range from 5 to 30 °C in steps of 0.5 °C, like the presets page. Changing one applies the new temperature straight away, without restarting the thermostat, so manual control and a preset set for a while carry on. The value is saved in the thermostat's settings, so it survives a restart and shows on its **Reconfigure** presets page. Turning **Use central presets** back on removes the entities.
 
 ## Ember settings
 
@@ -82,6 +84,8 @@ Pass-through thermostats have none of these, as their devices regulate themselve
 | Presence entity | none | A person, a zone, or an occupancy or presence binary sensor. |
 
 While nobody is home (person not `home`, zone count 0, sensor off), thermostats use the away temperature of their preset. A temperature set by hand doesn't change. Without a presence entity, or while it's unavailable, Ember treats the home as occupied.
+
+A thermostat can have its own presence entity, set in its [settings](#settings). It then ignores this one.
 
 ### Presets
 
@@ -173,6 +177,7 @@ It survives a restart.
 | Option | Default | |
 |---|---|---|
 | Part of central heating | on for climate entities, off for switches | Counts towards the [heating demand](#heating-demand) entities. |
+| Presence entity | none | Optional. Used instead of the central [presence](#presence) entity, for this thermostat only. The same kinds and rules apply. For example, a guest room can follow a sensor that is on only while guests stay, and sit at its away temperatures in between. |
 | Use central presets | on | Turn off to set this thermostat's own preset temperatures, on a page after this one. |
 | Use central control settings | on | Turn off to set this thermostat's own PID and cycle settings, on a page after this one. |
 

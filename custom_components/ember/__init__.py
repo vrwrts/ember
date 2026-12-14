@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 import logging
+from typing import Any
 
 import probatio
 
@@ -27,6 +29,7 @@ from .const import (
     DEFAULT_CENTRAL,
     DOMAIN,
     PRESETS,
+    SECTION_PRESETS,
     SECTION_SUPPLY,
     SERVICE_RESUME,
     SERVICE_SET_PRESET_MODE_FOR,
@@ -39,13 +42,22 @@ _LOGGER = logging.getLogger(__name__)
 
 type EmberConfigEntry = ConfigEntry[dict[str, Thermostat]]
 
-PLATFORMS = [Platform.CLIMATE, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.VALVE]
+PLATFORMS = [
+    Platform.CLIMATE,
+    Platform.BINARY_SENSOR,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.VALVE,
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 # Thermostats of an unloaded entry, kept until we know whether it's being
 # removed, so removal can hand their devices back.
 DATA_UNLOADED: HassKey[dict[str, dict[str, Thermostat]]] = HassKey(f"{DOMAIN}_unloaded")
+# The settings each loaded entry runs with, to tell a change that needs a
+# reload from a preset temperature already applied in place.
+DATA_SETTINGS: HassKey[dict[str, dict[str, Any]]] = HassKey(f"{DOMAIN}_settings")
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -134,6 +146,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EmberConfigEntry) -> b
 async def async_setup_entry(hass: HomeAssistant, entry: EmberConfigEntry) -> bool:
     """Create a thermostat per subentry and set up the entities."""
     hass.data.setdefault(DATA_UNLOADED, {}).pop(entry.entry_id, None)
+    hass.data.setdefault(DATA_SETTINGS, {})[entry.entry_id] = _settings(entry)
     entry.runtime_data = {
         subentry.subentry_id: Thermostat(hass, entry, subentry)
         for subentry in entry.get_subentries_of_type(SUBENTRY_THERMOSTAT)
@@ -160,7 +173,43 @@ def _reset_subentry_types(entry: EmberConfigEntry) -> None:
     object.__setattr__(entry, "_supported_subentry_types", None)
 
 
+def _settings(entry: EmberConfigEntry) -> dict[str, Any]:
+    return deepcopy(
+        {
+            "options": dict(entry.options),
+            "subentries": {
+                sid: (s.subentry_type, s.title, dict(s.data))
+                for sid, s in entry.subentries.items()
+            },
+        }
+    )
+
+
+def _applied_in_place(entry: EmberConfigEntry, old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether the only changes are own preset temperatures the thermostats already run with."""
+    if new["options"] != old["options"] or new["subentries"].keys() != old["subentries"].keys():
+        return False
+    for sid, (kind, title, data) in new["subentries"].items():
+        before = old["subentries"][sid]
+        if (kind, title, data) == before:
+            continue
+        thermostat = entry.runtime_data.get(sid)
+        if (
+            thermostat is None
+            or not thermostat.own_presets
+            or data.get(SECTION_PRESETS) != thermostat.presets
+            or (kind, title, {**data, SECTION_PRESETS: before[2].get(SECTION_PRESETS)}) != before
+        ):
+            return False
+    return True
+
+
 async def _async_update(hass: HomeAssistant, entry: EmberConfigEntry) -> None:
+    settings = hass.data[DATA_SETTINGS]
+    new = _settings(entry)
+    if _applied_in_place(entry, settings[entry.entry_id], new):
+        settings[entry.entry_id] = new
+        return
     # The reload below changes the entry's state, which sends the frontend the
     # entry again, now with the fresh subentry types.
     _reset_subentry_types(entry)

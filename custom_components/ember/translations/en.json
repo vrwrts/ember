@@ -198,11 +198,13 @@
           "title": "Settings",
           "data": {
             "central_heating": "Part of central heating",
+            "presence_entity": "Presence entity",
             "use_central_presets": "Use central presets",
             "use_central_control": "Use central control settings"
           },
           "data_description": {
             "central_heating": "Counts towards the demand entities of Ember's central heating, for example to run a boiler or heat pump. You can also change this for all thermostats at once on the Central heating page of Ember's settings.",
+            "presence_entity": "Optional. Used instead of the presence entity in Ember's settings, for this thermostat only. A person, a zone, or an occupancy or presence sensor.",
             "use_central_presets": "Turn off to set this thermostat's own preset temperatures.",
             "use_central_control": "Turn off to set this thermostat's own PID and cycle settings."
           }
@@ -309,6 +311,32 @@
     "binary_sensor": {
       "heating_demand": {
         "name": "Demand"
+      }
+    },
+    "number": {
+      "frost": {
+        "name": "Frost temperature"
+      },
+      "frost_away": {
+        "name": "Frost away temperature"
+      },
+      "eco": {
+        "name": "Eco temperature"
+      },
+      "eco_away": {
+        "name": "Eco away temperature"
+      },
+      "comfort": {
+        "name": "Comfort temperature"
+      },
+      "comfort_away": {
+        "name": "Comfort away temperature"
+      },
+      "boost": {
+        "name": "Boost temperature"
+      },
+      "boost_away": {
+        "name": "Boost away temperature"
       }
     },
     "sensor": {
