@@ -57,6 +57,7 @@ from .const import (
     CONF_MIN_SWITCH_TIME,
     CONF_OPEN_DELAY,
     CONF_OPENING,
+    CONF_PRESENCE,
     CONF_REFERENCE,
     CONF_SENSOR,
     CONF_SENSOR_TIMEOUT,
@@ -251,8 +252,14 @@ def _thermostat_schema(values: dict[str, Any]) -> probatio.Schema:
 def _settings_schema(values: dict[str, Any]) -> probatio.Schema:
     return probatio.Schema(
         {
-            probatio.Required(key, default=values[key]): BooleanSelector()
-            for key in (CONF_CENTRAL_HEATING, CONF_USE_CENTRAL_PRESETS, CONF_USE_CENTRAL_CONTROL)
+            probatio.Required(CONF_CENTRAL_HEATING, default=values[CONF_CENTRAL_HEATING]): (
+                BooleanSelector()
+            ),
+            _optional_entity(CONF_PRESENCE, values): PRESENCE_SELECTOR,
+            **{
+                probatio.Required(key, default=values[key]): BooleanSelector()
+                for key in (CONF_USE_CENTRAL_PRESETS, CONF_USE_CENTRAL_CONTROL)
+            },
         }
     )
 
@@ -520,6 +527,8 @@ class ThermostatSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Ask whether it counts for central heating and uses the central settings."""
         if user_input is not None:
+            # A cleared field is left out of the input.
+            self._data.pop(CONF_PRESENCE, None)
             self._data.update(user_input)
             return await self._async_next(None)
         defaults = {

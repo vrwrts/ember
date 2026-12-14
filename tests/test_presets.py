@@ -78,3 +78,34 @@ async def test_own_presets_override_central(hass: HomeAssistant, devices: Device
     own = {**central()["presets"], "eco": 21.5}
     await add_thermostat(hass, PASS_THROUGH, use_central_presets=False, presets=own)
     assert trv_target(hass) == 21.5
+
+
+async def test_own_presence_overrides_central(hass: HomeAssistant, devices: Devices) -> None:
+    hass.states.async_set("person.anna", "home")
+    hass.states.async_set("binary_sensor.studio_in_use", "off")
+    await add_thermostat(
+        hass,
+        PASS_THROUGH,
+        options=central(presence={"entity": "person.anna"}),
+        presence_entity="binary_sensor.studio_in_use",
+    )
+    assert trv_target(hass) == 15
+
+    hass.states.async_set("binary_sensor.studio_in_use", "on")
+    await hass.async_block_till_done()
+    assert trv_target(hass) == 17
+
+    # The central presence no longer counts for this thermostat.
+    hass.states.async_set("person.anna", "not_home")
+    await hass.async_block_till_done()
+    assert trv_target(hass) == 17
+
+    hass.states.async_set("binary_sensor.studio_in_use", "unavailable")
+    await hass.async_block_till_done()
+    assert trv_target(hass) == 17
+
+
+async def test_own_presence_without_central(hass: HomeAssistant, devices: Devices) -> None:
+    hass.states.async_set("binary_sensor.studio_in_use", "off")
+    await add_thermostat(hass, PASS_THROUGH, presence_entity="binary_sensor.studio_in_use")
+    assert trv_target(hass) == 15

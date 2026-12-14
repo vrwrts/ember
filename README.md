@@ -83,6 +83,8 @@ Pass-through thermostats have none of these, as their devices regulate themselve
 
 While nobody is home (person not `home`, zone count 0, sensor off), thermostats use the away temperature of their preset. A temperature set by hand doesn't change. Without a presence entity, or while it's unavailable, Ember treats the home as occupied.
 
+A thermostat can have its own presence entity, set in its [settings](#settings). It then ignores this one.
+
 ### Presets
 
 | Preset | Home | Away |
@@ -173,6 +175,7 @@ It survives a restart.
 | Option | Default | |
 |---|---|---|
 | Part of central heating | on for climate entities, off for switches | Counts towards the [heating demand](#heating-demand) entities. |
+| Presence entity | none | Optional. Used instead of the central [presence](#presence) entity, for this thermostat only. The same kinds and rules apply. For example, a guest room can follow a sensor that is on only while guests stay, and sit at its away temperatures in between. |
 | Use central presets | on | Turn off to set this thermostat's own preset temperatures, on a page after this one. |
 | Use central control settings | on | Turn off to set this thermostat's own PID and cycle settings, on a page after this one. |
 

@@ -129,6 +129,11 @@ async def test_clearing_presence(hass: HomeAssistant, devices: Devices) -> None:
     assert handle.entry.options["presence"] == {}
 
 
+def _defaults(result: dict[str, Any]) -> dict[str, Any]:
+    # Optional fields without a default, such as the presence entity, are left out.
+    return {str(k): k.default() for k in result["data_schema"].schema if callable(k.default)}
+
+
 async def _start(hass: HomeAssistant, devices: Devices) -> tuple[Any, dict[str, Any]]:
     handle = await add_thermostat(hass, SWITCH)
     result = await hass.config_entries.subentries.async_init(
@@ -179,7 +184,7 @@ async def test_add_switch_thermostat(hass: HomeAssistant, devices: Devices) -> N
         {"name": "Study", "temperature_sensor": SENSOR, "heaters": ["switch.plug"]},
     )
     assert result["step_id"] == "settings"
-    defaults = {str(k): k.default() for k in result["data_schema"].schema}
+    defaults = _defaults(result)
     assert defaults == {
         "central_heating": False,
         "use_central_presets": True,
@@ -209,7 +214,7 @@ async def test_add_valve_thermostat_with_overrides(
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {"name": "Study", "temperature_sensor": SENSOR, **VALVE}
     )
-    defaults = {str(k): k.default() for k in result["data_schema"].schema}
+    defaults = _defaults(result)
     assert defaults["central_heating"] is True
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
@@ -241,7 +246,7 @@ async def test_own_control_only(hass: HomeAssistant, devices: Devices) -> None:
         result["flow_id"],
         {"name": "Study", "temperature_sensor": SENSOR, "heaters": ["switch.plug"]},
     )
-    defaults = {str(k): k.default() for k in result["data_schema"].schema}
+    defaults = _defaults(result)
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {**defaults, "use_central_control": False}
     )
@@ -261,7 +266,7 @@ async def test_reconfigure_back_to_central(hass: HomeAssistant, devices: Devices
         result["flow_id"],
         {"name": "Lounge", "temperature_sensor": SENSOR, "heaters": ["switch.heater"]},
     )
-    defaults = {str(k): k.default() for k in result["data_schema"].schema}
+    defaults = _defaults(result)
     assert defaults["use_central_control"] is False
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {**defaults, "use_central_control": True}
@@ -298,7 +303,7 @@ async def test_add_with_area(hass: HomeAssistant, devices: Devices) -> None:
             "heaters": ["switch.plug"],
         },
     )
-    defaults = {str(k): k.default() for k in result["data_schema"].schema}
+    defaults = _defaults(result)
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], defaults)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -336,7 +341,7 @@ async def test_reconfigure_moves_device(hass: HomeAssistant, devices: Devices) -
         result["flow_id"],
         {"area": study.id, "name": "Radiator", "temperature_sensor": SENSOR, **SWITCH},
     )
-    defaults = {str(k): k.default() for k in result["data_schema"].schema}
+    defaults = _defaults(result)
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], defaults)
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
@@ -345,3 +350,37 @@ async def test_reconfigure_moves_device(hass: HomeAssistant, devices: Devices) -
     device = _device(hass, handle)
     assert device.name == "Radiator"
     assert device.area_id == study.id
+
+
+async def test_own_presence_entity(hass: HomeAssistant, devices: Devices) -> None:
+    handle, result = await _start(hass, devices)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"name": "Studio", "temperature_sensor": SENSOR, "heaters": ["switch.plug"]},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**_defaults(result), "presence_entity": "binary_sensor.studio_in_use"}
+    )
+    await hass.async_block_till_done()
+    subentry = list(handle.entry.subentries.values())[-1]
+    assert subentry.data["presence_entity"] == "binary_sensor.studio_in_use"
+    thermostat = handle.entry.runtime_data[subentry.subentry_id]
+    assert thermostat.presence_entity == "binary_sensor.studio_in_use"
+
+    # Clearing the field removes it.
+    result = await hass.config_entries.subentries.async_init(
+        (handle.entry.entry_id, SUBENTRY_THERMOSTAT),
+        context={"source": SOURCE_RECONFIGURE, "subentry_id": subentry.subentry_id},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"name": "Studio", "temperature_sensor": SENSOR, "heaters": ["switch.plug"]},
+    )
+    presence = next(k for k in result["data_schema"].schema if str(k) == "presence_entity")
+    assert presence.description == {"suggested_value": "binary_sensor.studio_in_use"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], _defaults(result)
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert "presence_entity" not in handle.entry.subentries[subentry.subentry_id].data

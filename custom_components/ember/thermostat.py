@@ -64,6 +64,7 @@ from .const import (
     CONF_MIN_SWITCH_TIME,
     CONF_OPEN_DELAY,
     CONF_OPENING,
+    CONF_PRESENCE,
     CONF_REFERENCE,
     CONF_SENSOR,
     CONF_SENSOR_TIMEOUT,
@@ -114,7 +115,9 @@ class Thermostat:
         self.control: dict[str, float] = (
             central[SECTION_CONTROL] if data[CONF_USE_CENTRAL_CONTROL] else data[SECTION_CONTROL]
         )
-        self.presence_entity: str | None = central[SECTION_PRESENCE].get(CONF_ENTITY)
+        self.presence_entity: str | None = data.get(CONF_PRESENCE) or central[
+            SECTION_PRESENCE
+        ].get(CONF_ENTITY)
         self.supply_entity: str | None = central[SECTION_SUPPLY].get(CONF_ENTITY)
         self.supply_reference = float(central[SECTION_SUPPLY][CONF_REFERENCE])
         # The supply the last output was scaled for.
